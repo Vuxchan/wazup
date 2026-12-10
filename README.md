@@ -59,18 +59,22 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
-Create `.env` file:
-
-Run database migrations:
+Create `.env` from the template, then fill in your values:
 
 ```bash
-alembic upgrade head
+cp .env.example .env
 ```
 
-Run backend server:
+Run database migrations (uses the `POSTGRES_*` values in `.env`):
 
 ```bash
 cd src
+alembic upgrade head
+```
+
+Run backend server (still in `backend/src`):
+
+```bash
 fastapi dev main.py
 ```
 
@@ -88,6 +92,12 @@ Install dependencies:
 
 ```bash
 npm install
+```
+
+Create `.env.local` from the template:
+
+```bash
+cp .env.example .env.local
 ```
 
 Run development server:

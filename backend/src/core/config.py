@@ -1,10 +1,11 @@
 from pydantic import (computed_field, AnyUrl, PostgresDsn, BeforeValidator)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Annotated, Any
+from urllib.parse import quote
 
 def parse_cors(v: Any) -> list[str] | str:
     if isinstance(v, str) and not v.startswith("["):
-        return [i.strip() for i in v.split(",") if i.strip]
+        return [i.strip() for i in v.split(",") if i.strip()]
     elif isinstance(v, list | str):
         return v
     raise ValueError(v)
@@ -33,12 +34,12 @@ class Settings(BaseSettings):
     def SQLALCHEMY_DATABASE_URI(self) -> PostgresDsn:
         return PostgresDsn.build(
             scheme="postgresql+psycopg",
-            username=self.POSTGRES_USER,
-            password=self.POSTGRES_PASSWORD,
+            username=quote(self.POSTGRES_USER, safe=""),
+            password=quote(self.POSTGRES_PASSWORD, safe=""),
             host=self.POSTGRES_SERVER,
             port=self.POSTGRES_PORT,
             path=self.POSTGRES_DB,
-            query="sslmode=require"
+            query=f"sslmode={self.POSTGRES_SSLMODE}"
         )
 
     PROJECT_NAME: str
@@ -47,6 +48,7 @@ class Settings(BaseSettings):
     POSTGRES_USER: str
     POSTGRES_PASSWORD: str = ""
     POSTGRES_DB: str = ""
+    POSTGRES_SSLMODE: str = "require"
 
     CLOUDINARY_API_KEY: str
     CLOUDINARY_API_SECRET: str
