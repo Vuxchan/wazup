@@ -69,9 +69,12 @@ async def send_direct_message(session: SessionDep, current_user: CurrentUser, da
 
     res = MessagePublic.model_validate(message)
 
-    await emit_new_message(NewMessageUpdate.from_conversation_update(message, current_user), res)
+    conversation_update = NewMessageUpdate.from_conversation_update(message, current_user)
 
+    # Commit first: receivers may read the message back through another instance
     session.commit()
+
+    await emit_new_message(conversation_update, res)
 
     return res
 
@@ -106,8 +109,11 @@ async def send_group_message(session: SessionDep, current_user: CurrentUser, dat
 
     res = MessagePublic.model_validate(message)
 
-    await emit_new_message(NewMessageUpdate.from_conversation_update(message, current_user), res)
+    conversation_update = NewMessageUpdate.from_conversation_update(message, current_user)
 
+    # Commit first: receivers may read the message back through another instance
     session.commit()
+
+    await emit_new_message(conversation_update, res)
 
     return res

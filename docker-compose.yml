@@ -21,6 +21,7 @@ x-backend: &backend
     POSTGRES_PASSWORD: local-only
     POSTGRES_DB: wazup
     POSTGRES_SSLMODE: disable
+    RABBITMQ_URL: amqp://wazup:local-only@rabbitmq:5672/
 
 services:
   postgres:
@@ -35,6 +36,14 @@ services:
       interval: 3s
       retries: 20
 
+  rabbitmq:
+    image: rabbitmq:4-management-alpine@sha256:e9c134e8b52728c318298028ece105cee663df795de370155869843fcdd04a1a
+    environment:
+      RABBITMQ_DEFAULT_USER: wazup
+      RABBITMQ_DEFAULT_PASS: local-only
+    ports:
+      - "127.0.0.1:15672:15672" # management UI
+
   migrate:
     <<: *backend
     command: ["alembic", "-c", "src/alembic.ini", "upgrade", "head"]
@@ -44,6 +53,9 @@ services:
 
   backend:
     <<: *backend
+    # Two instances, as on Kubernetes: RabbitMQ carries the messages between them
+    deploy:
+      replicas: 2
     depends_on:
       migrate:
         condition: service_completed_successfully

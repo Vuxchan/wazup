@@ -12,6 +12,7 @@ os.environ.update(
     POSTGRES_PASSWORD="test",
     POSTGRES_DB="wazup_test",
     POSTGRES_SSLMODE="disable",
+    RABBITMQ_URL="",  # test_rabbitmq.py builds its own managers
     CLOUDINARY_CLOUD_NAME="test",
     CLOUDINARY_API_KEY="test",
     CLOUDINARY_API_SECRET="test",

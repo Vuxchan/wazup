@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     POSTGRES_DB: str = ""
     POSTGRES_SSLMODE: str = "require"
 
+    RABBITMQ_URL: str = ""
+
     CLOUDINARY_API_KEY: str
     CLOUDINARY_API_SECRET: str
     CLOUDINARY_CLOUD_NAME: str

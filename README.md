@@ -27,14 +27,14 @@ cd project-chatapp
 
 # Run everything with Docker
 
-Needs Docker with Compose only. Starts PostgreSQL, runs the migrations, then the backend, the frontend and a proxy:
+Needs Docker with Compose only. Starts PostgreSQL and RabbitMQ, runs the migrations, then two backend instances, the frontend and a proxy:
 
 ```bash
 cp backend/.env.example backend/.env   # set the Cloudinary values to upload images
 docker compose up --build
 ```
 
-Open http://localhost:8080. The stack always uses its own database, whatever `POSTGRES_*` says in `backend/.env`.
+Open http://localhost:8080. RabbitMQ's management UI is at http://localhost:15672 (`wazup` / `local-only`). The stack always uses its own database, whatever `POSTGRES_*` says in `backend/.env`.
 
 `docker compose down` stops it and keeps the data, `docker compose down -v` also deletes the data.
 
@@ -95,10 +95,11 @@ Run backend server (still in `backend/src`):
 fastapi dev main.py
 ```
 
-Run the tests (from `backend/`). They need an empty PostgreSQL, never the one in `.env`:
+Run the tests (from `backend/`). They need an empty PostgreSQL, never the one in `.env`, and RabbitMQ:
 
 ```bash
 docker run -d --name wazup-test-db -e POSTGRES_PASSWORD=test -e POSTGRES_DB=wazup_test -p 127.0.0.1:5433:5432 postgres:17-alpine
+docker run -d --name wazup-test-mq -p 127.0.0.1:5673:5672 rabbitmq:4-alpine
 pip install -r requirements-dev.txt
 pytest
 ```

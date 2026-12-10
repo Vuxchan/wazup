@@ -1,25 +1,51 @@
 import logging
 import socketio
+from fastapi import HTTPException
 from prometheus_client import Counter, Gauge
-from src.api.deps import get_session, get_current_user
+from sqlmodel import Session
+from src.api.deps import get_current_user
 from src import crud
+from src.core.config import settings
+from src.core.db import engine
+from src.core.rabbitmq import RabbitMQManager
 from src.schemas import NewMessageUpdate, ReadMessageUpdate, ConversationPublic, MessagePublic
 from uuid import UUID
 
+logger = logging.getLogger(__name__)
+
+# Clients connected to this instance
+user_to_sids: dict[str, set[str]] = {}
+sid_to_user: dict[str, UUID] = {}
+
+async def send_online_users() -> None:
+    online_users = set(user_to_sids)
+    if rabbitmq:
+        online_users |= rabbitmq.remote_users()
+    # ignore_queue: only to the clients of this instance, the others send their own list
+    await sio.emit("online_users", sorted(online_users), ignore_queue=True)
+
+async def local_users_changed() -> None:
+    await send_online_users()
+    if rabbitmq:
+        await rabbitmq.publish_presence()
+
+# Without RABBITMQ_URL everything stays in memory: fine for a single instance only
+rabbitmq = RabbitMQManager(
+    settings.RABBITMQ_URL,
+    get_local_users=lambda: set(user_to_sids),
+    on_remote_change=send_online_users
+) if settings.RABBITMQ_URL else None
+
 sio = socketio.AsyncServer(
     async_mode='asgi',
-    cors_allowed_origins=[]
+    cors_allowed_origins=[],
+    client_manager=rabbitmq
 )
 
 sio_app = socketio.ASGIApp(
     socketio_server=sio,
     socketio_path="socket.io"
 )
-
-user_to_sids = {}
-sid_to_user = {}
-
-logger = logging.getLogger(__name__)
 
 CONNECTED_CLIENTS = Gauge("socketio_connected_clients", "Socket.IO clients connected to this instance")
 CONNECTED_CLIENTS.set_function(lambda: len(sid_to_user))
@@ -31,43 +57,35 @@ async def emit_to_room(event: str, data: dict, room: str) -> None:
 
 @sio.event
 async def connect(sid, environ, auth) -> None:
-    token = auth.get('token')
-    session = next(get_session())
-    user = get_current_user(session, token)
+    try:
+        with Session(engine) as session:
+            user_id = get_current_user(session, (auth or {}).get('token')).id
+            conversation_ids = crud.get_conversation_ids(session, user_id)
+    except HTTPException as error:
+        raise socketio.exceptions.ConnectionRefusedError(error.detail)
 
-    logger.info('Socket connected', extra={'fields': {'sid': sid, 'user_id': user.id}})
-
-    user_id = user.id
     sid_to_user[sid] = user_id
+    user_to_sids.setdefault(str(user_id), set()).add(sid)
 
-    if user_id not in user_to_sids:
-        user_to_sids[user_id] = set()
+    for room in [str(user_id), *conversation_ids]:
+        await sio.enter_room(sid, room)
 
-    user_to_sids[user_id].add(sid)
+    await local_users_changed()
 
-    online_users = [str(uid) for uid in user_to_sids.keys()]
-    await sio.emit("online_users", online_users)
-
-    conversation_ids = crud.get_conversation_ids(session, user_id)
-    for cid in conversation_ids:
-        await sio.enter_room(sid, cid)
-
-    await sio.enter_room(sid, str(user_id))
+    logger.info('Socket connected', extra={'fields': {'sid': sid, 'user_id': user_id}})
 
 @sio.event
 async def disconnect(sid) -> None:
-    user_id = sid_to_user[sid]
+    user_id = sid_to_user.pop(sid, None)
+    if not user_id:
+        return
 
-    if user_id:
-        user_to_sids[user_id].discard(sid)
+    sids = user_to_sids[str(user_id)]
+    sids.discard(sid)
+    if not sids:
+        del user_to_sids[str(user_id)]
 
-        if not user_to_sids[user_id]:
-            del user_to_sids[user_id]
-
-        del sid_to_user[sid]
-
-    online_users = [str(uid) for uid in user_to_sids.keys()]
-    await sio.emit("online_users", online_users)
+    await local_users_changed()
 
     logger.info('Socket disconnected', extra={'fields': {'sid': sid, 'user_id': user_id}})
 
@@ -92,4 +110,8 @@ async def emit_new_group(conversation: ConversationPublic, user_id: UUID):
 
 @sio.on("join_conversation")
 async def join_conversation(sid, conversation_id):
-    await sio.enter_room(sid, conversation_id)
+    with Session(engine) as session:
+        conversation_ids = crud.get_conversation_ids(session, sid_to_user[sid])
+    # Members only: anyone in the room receives its messages
+    if conversation_id in conversation_ids:
+        await sio.enter_room(sid, conversation_id)
