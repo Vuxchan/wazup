@@ -1,26 +1,28 @@
 ## build stage ##
-FROM python:3.12-slim AS builder
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
 
-WORKDIR /app
+RUN python -m venv /venv
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY src/ ./src/
+RUN /venv/bin/pip install --no-cache-dir -r requirements.txt
 
 ## run stage ##
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
-RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
+# Numeric id: Kubernetes cannot verify runAsNonRoot from a user name
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser
+
+ENV PATH=/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /app
 
-COPY --from=builder /usr/local /usr/local
-COPY --from=builder /app/src ./src
+# Owned by root: the app can read its code but not change it
+COPY --from=builder /venv /venv
+COPY src/ ./src/
 
-RUN chown -R appuser:appgroup /app
-
-USER appuser
+USER 10001
 
 EXPOSE 8000
 
-ENTRYPOINT ["sh", "-c", "uvicorn src.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# Exec form, so uvicorn is PID 1 and receives SIGTERM.
+# Migrations run from this same image: alembic -c src/alembic.ini upgrade head
+CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "20"]

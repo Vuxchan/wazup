@@ -1,0 +1,75 @@
+# Runs the whole app locally: docker compose up --build, then http://localhost:8080
+name: wazup
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-backend: &backend
+  <<: *hardening
+  build: ./backend
+  image: wazup-backend
+  env_file: ./backend/.env
+  # Overrides backend/.env, so this stack never touches the database configured there
+  environment:
+    FRONTEND_HOST: http://localhost:8080
+    POSTGRES_SERVER: postgres
+    POSTGRES_PORT: 5432
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: local-only
+    POSTGRES_DB: wazup
+    POSTGRES_SSLMODE: disable
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+    environment:
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: wazup
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "-c", "src/alembic.ini", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 5s
+      retries: 12
+
+  frontend:
+    <<: *hardening
+    build: ./frontend
+    image: wazup-frontend
+
+  proxy:
+    <<: *hardening
+    image: nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    volumes:
+      - ./deploy/compose/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+
+volumes:
+  postgres-data:

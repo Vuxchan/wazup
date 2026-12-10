@@ -25,6 +25,23 @@ cd project-chatapp
 
 ---
 
+# Run everything with Docker
+
+Needs Docker with Compose only. Starts PostgreSQL, runs the migrations, then the backend, the frontend and a proxy:
+
+```bash
+cp backend/.env.example backend/.env   # set the Cloudinary values to upload images
+docker compose up --build
+```
+
+Open http://localhost:8080. The stack always uses its own database, whatever `POSTGRES_*` says in `backend/.env`.
+
+`docker compose down` stops it and keeps the data, `docker compose down -v` also deletes the data.
+
+To run the parts by hand instead, follow sections 3 and 4.
+
+---
+
 # 3. Backend setup (FastAPI)
 
 Move to backend directory:
