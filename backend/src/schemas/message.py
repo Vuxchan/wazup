@@ -4,11 +4,12 @@ from datetime import datetime
 from typing import List, Optional
 from src.utils import config
 from .user import LastMessageSenderPublic
+from .file import BaseFile
 from src.models import User
 
 class BaseMessage(SQLModel):
-    content: str
-    img_url: Optional[str] = None
+    content: Optional[str] = None
+    image: Optional[BaseFile] = None
 
 class DirectMessageCreate(BaseMessage):
     model_config = config
@@ -20,10 +21,12 @@ class GroupMessageCreate(BaseMessage):
 
     conversation_id: UUID
 
-class MessagePublic(BaseMessage):
+class MessagePublic(SQLModel):
     model_config = config
 
     id: UUID
+    content: Optional[str] = None
+    img_url: Optional[str] = None
     sender_id: UUID
     conversation_id: UUID
     created_at: datetime

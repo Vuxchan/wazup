@@ -3,9 +3,33 @@ from src.api.main import api_router
 from src.core.config import settings
 from fastapi.middleware.cors import CORSMiddleware
 from src.core.socket import sio_app
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+from contextlib import asynccontextmanager
+from src import crud
+from src.core.cloudinary import delete_orphan_files
+from src.core.db import engine
+from sqlmodel import Session
 
-app = FastAPI(title=settings.PROJECT_NAME)
-app.mount('/socket.io', app=sio_app)
+def cleanup_pending_files():
+    with Session(engine) as session:
+        public_ids = crud.get_pending_file_ids(session=session)
+        deleted = delete_orphan_files(public_ids)
+        crud.delete_pending_files(session=session, public_ids=deleted)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    print("Starting scheduler...")
+    scheduler = BackgroundScheduler()
+    trigger = CronTrigger(hour=0, minute=0)
+    scheduler.add_job(cleanup_pending_files, trigger)
+    scheduler.start()
+    yield
+    print("Shutting down scheduler...")
+    scheduler.shutdown()
+
+app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
+app.mount('/socket.io', app=sio_app)  
 
 if settings.all_cors_origins:
     app.add_middleware(

@@ -1,5 +1,5 @@
 import api from "@/lib/axios";
-import type { ConversationResponse } from "@/types/chat";
+import type { ConversationResponse, Image } from "@/types/chat";
 
 const pageLimit = 50;
 
@@ -16,14 +16,14 @@ export const chatService = {
         return {messages: res.data.messages, cursor: res.data.cursor, seenBy: res.data.seenBy};
     },
      
-    async sendDirectMessage(recipientId: string, content: string = "", imgUrl?: string) {
-        const res = await api.post("/messages/direct", {recipientId, content, imgUrl})
+    async sendDirectMessage(recipientId: string, content: string = "", image?: Image) {
+        const res = await api.post("/messages/direct", {recipientId, content, image})
 
         return res.data;
     },
 
-    async sendGroupMessage(conversationId: string, content: string = "", imgUrl?: string) {
-        const res = await api.post("/messages/group", {conversationId, content, imgUrl})
+    async sendGroupMessage(conversationId: string, content: string = "", image?: Image) {
+        const res = await api.post("/messages/group", {conversationId, content, image})
 
         return res.data;
     },
@@ -36,5 +36,17 @@ export const chatService = {
         const res = await api.post("/conversations", {type, name, memberIds});
         
         return res.data;
+    },
+
+    sendImage: async (formdata: FormData) => {
+        const res = await api.post("/uploads/images", formdata, {
+            headers: {"Content-Type": "multipart/form-data"},
+        });
+
+        if (res.status === 400) {
+            throw new Error("Error while updating avatar");
+        }  
+
+        return res.data
     }
 }

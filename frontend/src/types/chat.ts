@@ -12,8 +12,9 @@ export interface Group {
 
 export interface LastMessage {
     id: string;    
-    content: string;
+    content: string | null;
     createdAt: string;
+    image?: Image | null;
     sender: {
         id: string;
         displayName: string;
@@ -47,4 +48,9 @@ export interface Message {
     updatedAt?: string | null;
     createdAt: string;
     isOwn?: boolean;
+}
+
+export interface Image {
+    id: string;
+    url: string;
 }

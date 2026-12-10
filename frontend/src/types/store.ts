@@ -1,5 +1,5 @@
 import type { Socket } from "socket.io-client";
-import type { Conversation, Message } from "./chat";
+import type { Conversation, Image, Message } from "./chat";
 import type { Friend, FriendRequest, User } from "./user";
 
 export interface AuthState {
@@ -57,14 +57,15 @@ export interface ChatState {
 
     fetchConversations: () => Promise<void>;
     fetchMessages: (conversationId?: string) => Promise<void>;
-    sendDirectMessage: (recipientId: string, content: string, imgUrl?: string) => Promise<void>;
-    sendGroupMessage: (conversationId: string, content: string, imgUrl?: string) => Promise<void>;
+    sendDirectMessage: (recipientId: string, content: string, image?: Image) => Promise<void>;
+    sendGroupMessage: (conversationId: string, content: string, image?: Image) => Promise<void>;
 
     addMessage: (message: Message) => Promise<void>;
     updateConversation: (conversation: Conversation) => void;
     markAsSeen: () => Promise<void>;
     addConvo: (convo: Conversation, setActiveconvoId: boolean) => void;
     createConversation: (type: "group" | "direct", name: string, memberIds: string[]) => Promise<void>;
+    sendImage: (formData: FormData) => Promise<void>;
 }
 
 export interface SocketState {
