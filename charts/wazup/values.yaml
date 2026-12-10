@@ -1,0 +1,29 @@
+image:
+  registry: "" # with its trailing slash, e.g. asia-southeast1-docker.pkg.dev/project/wazup/
+  tag: "" # required; both images are built from the same commit
+
+host: wazup.info
+
+# Existing Secret with the keys SECRET_KEY, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY,
+# CLOUDINARY_API_SECRET, POSTGRES_PASSWORD and RABBITMQ_PASSWORD (URL-safe characters only)
+secretName: wazup-secrets
+
+backend:
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUPercent: 70
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+frontend:
+  replicas: 2
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { cpu: 100m, memory: 64Mi }
+
+gateway:
+  className: "" # required
+
+# Who may open connections to the backend and the frontend (NetworkPolicy "from" entries)
+gatewayPeers: []

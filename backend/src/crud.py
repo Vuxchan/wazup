@@ -426,7 +426,9 @@ def update_file_status(session: Session, id: UUID) -> None:
     session.exec(statement)
 
 def get_pending_file_ids(session: Session) -> List[str]:
-    statement = select(UploadedFile.cloudinary_public_id).where(UploadedFile.status == "pending")
+    # A recent one may belong to a message that is being sent right now
+    an_hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+    statement = select(UploadedFile.cloudinary_public_id).where(UploadedFile.status == "pending", UploadedFile.created_at < an_hour_ago)
     public_ids = session.exec(statement).all()
     return public_ids
 

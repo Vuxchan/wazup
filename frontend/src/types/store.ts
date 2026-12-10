@@ -56,6 +56,7 @@ export interface ChatState {
     setActiveConversation: (id: string | null) => void;
 
     fetchConversations: () => Promise<void>;
+    reload: () => Promise<void>;
     fetchMessages: (conversationId?: string) => Promise<void>;
     sendDirectMessage: (recipientId: string, content: string, image?: Image) => Promise<void>;
     sendGroupMessage: (conversationId: string, content: string, image?: Image) => Promise<void>;

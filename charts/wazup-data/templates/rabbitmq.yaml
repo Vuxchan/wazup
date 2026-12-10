@@ -1,0 +1,91 @@
+# A Deployment without a volume: the broker only passes live events on, so there
+# is nothing to keep. The messages themselves are stored in PostgreSQL.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbitmq
+  labels: &labels
+    app.kubernetes.io/name: rabbitmq
+    app.kubernetes.io/part-of: wazup
+spec:
+  replicas: 1
+  # Never two brokers at once: backends on different brokers would not hear each other
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rabbitmq
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: rabbitmq
+          image: {{ .Values.rabbitmq.image }}
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              value: wazup
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom: { secretKeyRef: { name: {{ .Values.secretName }}, key: RABBITMQ_PASSWORD } }
+          ports:
+            - { name: amqp, containerPort: 5672 }
+            - { name: management, containerPort: 15672 }
+            - { name: metrics, containerPort: 15692 }
+          # TCP: rabbitmq-diagnostics starts a whole Erlang VM for every check
+          startupProbe:
+            tcpSocket: &check { port: amqp }
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            tcpSocket: *check
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket: *check
+            periodSeconds: 10
+            failureThreshold: 6
+          resources: {{- toYaml .Values.rabbitmq.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/rabbitmq/conf.d/90-memory.conf, subPath: memory.conf }
+            - { name: scratch, mountPath: /var/lib/rabbitmq, subPath: lib }
+            - { name: scratch, mountPath: /tmp, subPath: tmp }
+      volumes:
+        - name: config
+          configMap: { name: rabbitmq }
+        - name: scratch
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  labels:
+    app.kubernetes.io/name: rabbitmq
+    app.kubernetes.io/part-of: wazup
+spec:
+  selector:
+    app.kubernetes.io/name: rabbitmq
+  ports:
+    - { name: amqp, port: 5672 }
+    - { name: management, port: 15672 }
+    - { name: metrics, port: 15692 }
+---
+# RabbitMQ sees the memory of the node, not the container's limit, and would be
+# killed long before it starts to slow publishers down
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rabbitmq
+data:
+  memory.conf: total_memory_available_override_value = {{ .Values.rabbitmq.resources.limits.memory }}B

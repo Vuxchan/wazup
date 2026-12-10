@@ -6,6 +6,8 @@ import { useChatStore } from './useChatStore';
 
 const baseURL = import.meta.env.VITE_SOCKET_URL;
 
+let connectedBefore = false;
+
 export const useSocketStore = create<SocketState>((set, get) => ({
     socket: null,
     onlineUsers: [],
@@ -24,6 +26,9 @@ export const useSocketStore = create<SocketState>((set, get) => ({
 
         socket.on("connect", () => {
             console.log("socket connected")
+            // Nobody resends the messages that arrived during an interruption
+            if (connectedBefore) useChatStore.getState().reload();
+            connectedBefore = true;
         });
 
         socket.on("connect_error", () => {

@@ -1,0 +1,14 @@
+{{- range list "backend" "frontend" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ . }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: {{ . }} }
+  ingress:
+    - from: {{- toYaml (required "gatewayPeers is required: an empty list would allow everyone" ($.Values.gatewayPeers | default nil)) | nindent 8 }}
+      ports:
+        - port: http
+{{- end }}

@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels: &labels
+    app.kubernetes.io/name: frontend
+    app.kubernetes.io/part-of: wazup
+spec:
+  replicas: {{ .Values.frontend.replicas }}
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: &selector
+      app.kubernetes.io/name: frontend
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      {{- include "wazup.pod" . | nindent 6 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: *selector
+          matchLabelKeys: [pod-template-hash]
+      containers:
+        - name: frontend
+          image: {{ .Values.image.registry }}wazup-frontend:{{ required "image.tag is required" .Values.image.tag }}
+          {{- include "wazup.container" . | nindent 10 }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: &index { path: /index.html, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: *index
+            periodSeconds: 10
+            timeoutSeconds: 3
+          lifecycle:
+            preStop: { sleep: { seconds: 5 } }
+          resources: {{- toYaml .Values.frontend.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    app.kubernetes.io/name: frontend
+    app.kubernetes.io/part-of: wazup
+spec:
+  selector:
+    app.kubernetes.io/name: frontend
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: frontend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: frontend

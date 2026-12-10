@@ -38,6 +38,20 @@ Open http://localhost:8080. RabbitMQ's management UI is at http://localhost:1567
 
 `docker compose down` stops it and keeps the data, `docker compose down -v` also deletes the data.
 
+# Run it on a local Kubernetes cluster
+
+Needs Docker, [kind](https://kind.sigs.k8s.io), kubectl and Helm 4, and port 8080 free (`docker compose down` first). Uses the Cloudinary values of `backend/.env`:
+
+```bash
+./deploy/kind/up.sh                  # again after a code change to deploy it
+kind delete cluster --name wazup     # removes everything, data included
+```
+
+Then open http://localhost:8080. Two Helm releases are installed in the namespace `wazup`:
+
+- `charts/wazup-data`: PostgreSQL and RabbitMQ
+- `charts/wazup`: backend, frontend, routes, the migration that runs before each upgrade, and the daily cleanup of images that were uploaded but never sent
+
 To run the parts by hand instead, follow sections 3 and 4.
 
 ---

@@ -1,0 +1,16 @@
+# Existing Secret with the keys POSTGRES_PASSWORD and RABBITMQ_PASSWORD
+secretName: wazup-secrets
+
+postgres:
+  image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+  storageSize: 5Gi
+  storageClassName: "" # empty: the cluster's default
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+rabbitmq:
+  image: rabbitmq:4-management-alpine@sha256:e9c134e8b52728c318298028ece105cee663df795de370155869843fcdd04a1a
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }

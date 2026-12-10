@@ -45,6 +45,10 @@ export const useChatStore = create<ChatState>()(
                     set({convoLoading: false});
                 }
             },
+            reload: async () => {
+                set({messages: {}});
+                await Promise.all([get().fetchConversations(), get().fetchMessages()]);
+            },
             fetchMessages: async (conversationId) => {
                 const {activeConversationId, messages} = get();
                 const {user} = useAuthStore.getState();
@@ -71,7 +75,8 @@ export const useChatStore = create<ChatState>()(
                     set((state) => ({conversations: state.conversations.map((c) => c.id === convoId ? {...c, seenBy} : c)}));
 
                     set((state) => {
-                        const prev = state.messages[convoId]?.items ?? [];
+                        // Without the ones another request has loaded in the meantime
+                        const prev = (state.messages[convoId]?.items ?? []).filter((m) => !processed.some((p: Message) => p.id === m.id));
                         const merged = prev.length > 0 ? [...processed, ...prev] : processed;
 
                         return {

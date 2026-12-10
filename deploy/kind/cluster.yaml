@@ -1,0 +1,12 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: wazup
+nodes:
+  - role: control-plane
+    image: &node kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    extraPortMappings:
+      - { listenAddress: 127.0.0.1, hostPort: 8080, containerPort: 30080 }
+  - role: worker
+    image: *node
+  - role: worker
+    image: *node

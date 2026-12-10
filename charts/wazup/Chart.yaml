@@ -1,0 +1,4 @@
+apiVersion: v2
+name: wazup
+description: Wazup backend, frontend and public routes. Needs the wazup-data release in the same namespace
+version: 0.1.0
