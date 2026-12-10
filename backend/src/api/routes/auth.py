@@ -45,7 +45,7 @@ def signin(session: SessionDep, form_data: Annotated[OAuth2PasswordRequestForm, 
     response.set_cookie(
         key="refresh_token", 
         value=refresh_token, 
-        max_age=settings.REFRESH_TOKEN_EXPIRE_TIME, 
+        max_age=settings.REFRESH_TOKEN_EXPIRE_TIME * 60, # minutes -> seconds
         secure=True,
         httponly=True,
         samesite="lax"

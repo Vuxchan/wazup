@@ -56,7 +56,7 @@ async def validate_img(file: UploadFile) -> UploadFile:
     content = await file.read()
 
     if len(content) > MAX_FILE_SIZE:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File too large (max 1MB)")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File too large (max 5MB)")
     
     try:
         img = Image.open(io.BytesIO(content))

@@ -23,6 +23,8 @@ const MessageItem = ({message, index, messages, selectedConvo}: MessageItemProps
     )
 
     const seenBy = selectedConvo.participants.filter((p) => selectedConvo.seenBy.includes(p.id))   
+
+    const isImageMessage = message.imgUrl && message.imgUrl?.trim() !== "";
     
     return (
         <>
@@ -42,22 +44,35 @@ const MessageItem = ({message, index, messages, selectedConvo}: MessageItemProps
 
                 {/* messages */}
                 <div className={cn("max-w-xs lg:max-w-md space-y-1 flex flex-col", message.isOwn ? "items-end" : "items-start")}>
-                    <Card className={cn("p-3", message.isOwn ? "chat-bubble-sent border-0" : "chat-bubble-received")}>
-                        <p className="text-sm leading-relaxed break-words">{message.content}</p>
-                    </Card>
-
+                    {isImageMessage ? (
+                        <div className="relative">
+                            <img 
+                                src={message.imgUrl ?? ""} 
+                                alt="Message attachment"
+                                className="max-w-full rounded-sm max-h-80 object-cover cursor-pointer"
+                                onClick={() => {
+                                    window.open(message.imgUrl ?? "", '_blank');
+                                }}
+                            />
+                        </div>
+                    ) : (
+                        <Card className={cn("p-3", message.isOwn ? "chat-bubble-sent border-0" : "chat-bubble-received")}>
+                            <p className="text-sm leading-relaxed break-words">{message.content}</p>
+                        </Card>
+                    )}
+                    
                     {/* seen/delivered */}
                     {
                         message.isOwn && message.id === selectedConvo.lastMessage?.id && (
                             <SeenBadge seenBy={seenBy}/>
                         )
                     }
-                </div>
+                </div>                
             </div>
 
             {/* time */}
             {isShowTime && (
-                <span className="flex justify-center text-xs text-muted-foreground px-1">
+                <span className="flex justify-center text-xs text-muted-foreground px-1 pt-5 pb-1">
                     {formatMessageTime(new Date(message.createdAt))}
                 </span>
             )}

@@ -18,7 +18,7 @@ const DirectMessageCard = ({convo}: {convo: Conversation}) => {
     if (!otherUser) return null;
 
     const unreadCount = convo.unreadCounts[user.id];
-    const lastMessage = convo.lastMessage?.content ?? "";
+    const lastMessage = convo.lastMessage?.content ? convo.lastMessage.content : (convo.lastMessage?.sender?.id === user?.id ? "You sent a photo" : "Sent a photo");
 
     const handleSelectConversation = async (id: string) => {
         setActiveConversation(id);

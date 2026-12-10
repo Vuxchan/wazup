@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useAuthStore } from "./useAuthStore";
 import { useSocketStore } from "./useSocketStore";
-import type { Message } from "@/types/chat";
+import type { Image, Message } from "@/types/chat";
 
 export const useChatStore = create<ChatState>()(
     persist(
@@ -91,19 +91,19 @@ export const useChatStore = create<ChatState>()(
                     set({messageLoading: false});
                 }
             },
-            sendDirectMessage: async (recipientId, content, imgUrl) => {
+            sendDirectMessage: async (recipientId, content, image) => {
                 try {
                     const {activeConversationId} = get();
-                    await chatService.sendDirectMessage(recipientId, content, imgUrl);
+                    await chatService.sendDirectMessage(recipientId, content, image);
 
                     set((state) => ({conversations: state.conversations.map((c) => c.id === activeConversationId ? {...c, seenBy: []} : c)}));
                 } catch (error) {
                     console.error("Error while sending direct message", error)
                 }
             },
-            sendGroupMessage: async (conversationId, content, imgUrl) => {
+            sendGroupMessage: async (conversationId, content, image) => {
                 try {
-                    await chatService.sendGroupMessage(conversationId, content, imgUrl);
+                    await chatService.sendGroupMessage(conversationId, content, image);
                     set((state) => ({conversations: state.conversations.map((c) => c.id === get().activeConversationId ? {...c, seenBy: []} : c)}));
                 } catch (error) {
                     console.error("Error while sending group message", error)
@@ -214,6 +214,35 @@ export const useChatStore = create<ChatState>()(
                     useSocketStore.getState().socket?.emit("join_conversation", conversation.id)
                 } catch (error) {
                     console.error("Error while creating conversation", error);
+                } finally {
+                    set({loading: false});
+                }
+            },
+            sendImage: async (formData) => {
+                try {
+                    set({loading: true});
+                    const {id, url} = await chatService.sendImage(formData);
+                    const {sendDirectMessage, sendGroupMessage, activeConversationId, conversations} = get();
+                    const {user} = useAuthStore.getState()
+
+                    if (!url) {
+                        return;
+                    }
+
+                    const conversation = conversations.filter(c => c.id === activeConversationId)[0];
+                    const image: Image = {
+                        id: id,
+                        url: url
+                    }
+                    if (conversation.type === "direct") {
+                        const otherUser = conversation.participants.filter(p => p.id !== user?.id)[0];
+                        await sendDirectMessage(otherUser.id, "", image);
+                    } 
+                    else {
+                        await sendGroupMessage(activeConversationId ?? "", "", image);
+                    }
+                } catch (error) {
+                    console.error("Error while sending image", error);
                 } finally {
                     set({loading: false});
                 }

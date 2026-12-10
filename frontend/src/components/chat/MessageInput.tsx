@@ -2,7 +2,7 @@ import { useAuthStore } from "@/stores/useAuthStore"
 import { Button } from "../ui/button";
 import { ImagePlus, Send } from "lucide-react";
 import { Input } from "../ui/input";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import EmojiPicker from "./EmojiPicker";
 import type { Conversation } from "@/types/chat";
 import { useChatStore } from "@/stores/useChatStore";
@@ -10,8 +10,9 @@ import { toast } from "sonner";
 
 const MessageInput = ({selectedConvo}: {selectedConvo: Conversation}) => {
     const {user} = useAuthStore();
-    const {sendDirectMessage, sendGroupMessage, createConversation, fakeConversation} = useChatStore();
+    const {sendDirectMessage, sendGroupMessage, createConversation, fakeConversation, sendImage} = useChatStore();
     const [value, setValue] = useState("");
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     if (!user) return;
 
@@ -42,11 +43,28 @@ const MessageInput = ({selectedConvo}: {selectedConvo: Conversation}) => {
         }
     }
 
+    const handleClick = () => {
+        fileInputRef.current?.click();
+    };
+
+    const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        const formData = new FormData();
+
+        formData.append("file", file);
+
+        await sendImage(formData);
+    }
+
     return (
         <div className="flex items-center gap-2 p-3 min-h-[56px] bg-background">
-            <Button variant="ghost" size="icon" className="hover:bg-primary/10 transition-smooth">
+            <Button variant="ghost" size="icon" className="hover:bg-primary/10 transition-smooth" onClick={handleClick}>
                 <ImagePlus className="size-4"/>
             </Button>
+
+            <Input type="file" hidden ref={fileInputRef} onChange={handleUpload}/>
 
             <div className="flex-1 relative">
                 <Input onKeyPress={handleKeyPress} value={value} onChange={(e) => setValue(e.target.value)}

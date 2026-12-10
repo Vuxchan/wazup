@@ -1,6 +1,6 @@
-from sqlmodel import Session, select, and_, or_, func, update, case
+from sqlmodel import Session, select, and_, or_, func, update, case, delete
 from sqlalchemy.orm import selectinload, aliased
-from src.models import ConversationGroup, Role, Friendship, FriendRequest, Conversation, ConversationParticipant, ConversationType, Message, User
+from src.models import ConversationGroup, Role, Friendship, FriendRequest, Conversation, ConversationParticipant, ConversationType, Message, User, UploadedFile, MessageType
 from src.schemas import MessagePublic, ConversationPublic, UserCreate, FriendRequestCreate, FriendRequestFilter, ConversationDisplay, UserDisplay, GroupConversationPublic
 from src.core.security import Hasher
 from datetime import timedelta, datetime, timezone
@@ -211,7 +211,8 @@ def create_message(session: Session, conversation: Conversation, sender_id: UUID
         sender_id=sender_id,
         content=content,
         img_url=img_url,
-        conversation=conversation
+        conversation=conversation,
+        type=MessageType.IMAGE if img_url else MessageType.TEXT
     )
     session.add(message)
     session.flush()
@@ -398,4 +399,38 @@ def update_avatar(session: Session, avatar_url: str, avatar_id: str, user: User)
     user.avatar_url = avatar_url
     user.avatar_id = avatar_id
     session.add(user)
+    session.commit()
+
+def get_file(session: Session, id: UUID) -> Optional[UploadedFile]:
+    statement = select(UploadedFile).where(UploadedFile.id == id)
+    file = session.exec(statement).first()
+    return file
+
+def create_file(session: Session, img_url: str, cloudinary_id: str, user_id: UUID) -> UploadedFile:
+    file = UploadedFile(
+        url=img_url,
+        cloudinary_public_id=cloudinary_id,
+        uploader_id=user_id
+    )
+    session.add(file)
+    session.commit()
+    return file
+
+def delete_file(session: Session, id: UUID) -> None:
+    statement = delete(UploadedFile).where(UploadedFile.id == id)
+    session.exec(statement)
+    session.commit()
+
+def update_file_status(session: Session, id: UUID) -> None:
+    statement = update(UploadedFile).where(UploadedFile.id == id).values(status="used")
+    session.exec(statement)
+
+def get_pending_file_ids(session: Session) -> List[str]:
+    statement = select(UploadedFile.cloudinary_public_id).where(UploadedFile.status == "pending")
+    public_ids = session.exec(statement).all()
+    return public_ids
+
+def delete_pending_files(session: Session, public_ids: List[str]) -> None:
+    statement = delete(UploadedFile).where(and_(UploadedFile.cloudinary_public_id.in_(public_ids), UploadedFile.status == "pending"))
+    session.exec(statement)
     session.commit()

@@ -82,3 +82,6 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Local design notes
+docs/devops/DESIGN.md

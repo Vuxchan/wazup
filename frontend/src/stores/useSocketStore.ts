@@ -26,6 +26,12 @@ export const useSocketStore = create<SocketState>((set, get) => ({
             console.log("socket connected")
         });
 
+        socket.on("connect_error", () => {
+            // Refused by the server, which socket.io does not retry: the access token
+            // expired. A new token makes App reconnect. Network errors are retried.
+            if (!socket.active) useAuthStore.getState().refresh();
+        });
+
         socket.on("online_users", (userIds) => {
             set({onlineUsers: userIds});
         });
