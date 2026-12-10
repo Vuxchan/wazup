@@ -78,6 +78,22 @@ Run backend server (still in `backend/src`):
 fastapi dev main.py
 ```
 
+Run the tests (from `backend/`). They need an empty PostgreSQL, never the one in `.env`:
+
+```bash
+docker run -d --name wazup-test-db -e POSTGRES_PASSWORD=test -e POSTGRES_DB=wazup_test -p 127.0.0.1:5433:5432 postgres:17-alpine
+pip install -r requirements-dev.txt
+pytest
+```
+
+Operational endpoints (internal, not exposed to the internet):
+
+| Path | Purpose |
+|---|---|
+| `/healthz` | Liveness: the process answers |
+| `/readyz` | Readiness: the database is reachable, 503 otherwise |
+| `/metrics` | Prometheus metrics |
+
 ---
 
 # 4. Frontend setup (React + Vite)
