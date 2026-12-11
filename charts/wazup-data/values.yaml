@@ -14,3 +14,7 @@ rabbitmq:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { cpu: 500m, memory: 512Mi }
+
+backup:
+  bucket: "" # Cloud Storage bucket; empty: no backups
+  image: curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40

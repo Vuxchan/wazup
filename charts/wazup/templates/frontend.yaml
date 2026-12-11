@@ -38,7 +38,8 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 3
           lifecycle:
-            preStop: { sleep: { seconds: 5 } }
+            # As in backend.yaml; nginx itself stops at once
+            preStop: { sleep: { seconds: 20 } }
           resources: {{- toYaml .Values.frontend.resources | nindent 12 }}
 ---
 apiVersion: v1

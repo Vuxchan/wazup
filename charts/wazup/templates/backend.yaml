@@ -17,8 +17,8 @@ spec:
       labels: *labels
     spec:
       {{- include "wazup.pod" . | nindent 6 }}
-      # preStop (5 s) + uvicorn's own limit (20 s) + margin
-      terminationGracePeriodSeconds: 35
+      # preStop (20 s) + uvicorn's own limit (20 s) + margin
+      terminationGracePeriodSeconds: 50
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -46,8 +46,9 @@ spec:
             timeoutSeconds: 6 # the database connection itself gives up after 5 s
             failureThreshold: 2
           lifecycle:
-            # Keep serving until the gateway has stopped sending new requests here
-            preStop: { sleep: { seconds: 5 } }
+            # Keep serving until the gateway has stopped sending new requests here.
+            # Measured on Google's load balancer: with 5 s a few requests got a 503
+            preStop: { sleep: { seconds: 20 } }
           resources: {{- toYaml .Values.backend.resources | nindent 12 }}
 ---
 apiVersion: v1

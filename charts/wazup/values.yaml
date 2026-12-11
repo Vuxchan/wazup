@@ -24,6 +24,9 @@ frontend:
 
 gateway:
   className: "" # required
+  # Google Cloud only: the Certificate Manager map (turns HTTPS on) and the reserved address
+  certificateMap: ""
+  addressName: ""
 
 # Who may open connections to the backend and the frontend (NetworkPolicy "from" entries)
 gatewayPeers: []

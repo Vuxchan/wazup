@@ -18,7 +18,7 @@ spec:
     - from:
         - podSelector:
             matchExpressions:
-              - { key: app.kubernetes.io/name, operator: In, values: [backend, migrate, cleanup] }
+              - { key: app.kubernetes.io/name, operator: In, values: [backend, migrate, cleanup, backup] }
       ports:
         - port: postgres
 ---

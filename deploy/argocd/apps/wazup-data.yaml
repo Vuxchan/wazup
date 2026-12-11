@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: wazup-data
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  destination: { server: https://kubernetes.default.svc, namespace: wazup }
+  source:
+    repoURL: https://github.com/Vuxchan/wazup.git
+    targetRevision: devops/k8s-gitops
+    path: charts/wazup-data
+    helm:
+      valuesObject:
+        backup: { bucket: project-c0b1524f-8f1b-4709-955-backups }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
