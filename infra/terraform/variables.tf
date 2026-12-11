@@ -19,7 +19,7 @@ variable "zone" {
 
 variable "domain" {
   type    = string
-  default = "wazup.info"
+  default = "wazup.online"
 }
 
 variable "spot" {
