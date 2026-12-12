@@ -19,10 +19,14 @@ spec:
       {{- include "wazup.pod" . | nindent 6 }}
       # preStop (20 s) + uvicorn's own limit (20 s) + margin
       terminationGracePeriodSeconds: 50
+      # Never two on one node while another can take it: losing a node then leaves one
+      # serving (a preference was not enough, both often landed on the same node).
+      # Nodes that are shutting down or drained are not counted.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
           labelSelector:
             matchLabels: *selector
           matchLabelKeys: [pod-template-hash]

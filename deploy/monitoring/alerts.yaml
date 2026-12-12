@@ -23,9 +23,10 @@ spec:
           labels: { severity: warning }
           annotations:
             summary: "95% of the API requests take up to {{ $value | humanizeDuration }}"
-        # absent(): with no pod left there is no "up" series to compare
+        # Not "up": with the database gone the pods still answer Prometheus, but none is ready
+        # and the load balancer has nowhere to send requests. "or vector(0)": no series at all.
         - alert: WazupBackendDown
-          expr: absent(up{job="backend"} == 1)
+          expr: (max(kube_deployment_status_replicas_available{namespace="wazup", deployment="backend"}) or vector(0)) < 1
           for: 1m
           labels: { severity: critical }
           annotations:
@@ -37,21 +38,22 @@ spec:
           annotations:
             summary: Messages no longer reach users connected to another backend pod
         - alert: PostgresDown
-          expr: kube_statefulset_status_replicas_ready{namespace="wazup", statefulset="postgres"} < 1
+          # max: kube-state-metrics adds its own pod name; when it moves, the alert must not restart
+          expr: max(kube_statefulset_status_replicas_ready{namespace="wazup", statefulset="postgres"}) < 1
           for: 2m
           labels: { severity: critical }
           annotations:
             summary: The database is down
         - alert: PodOOMKilled
           expr: |
-            increase(kube_pod_container_status_restarts_total{namespace="wazup"}[10m]) > 0
-              and on (namespace, pod, container)
-            kube_pod_container_status_last_terminated_reason{namespace="wazup", reason="OOMKilled"} == 1
+            max by (pod, container) (increase(kube_pod_container_status_restarts_total{namespace="wazup"}[10m])) > 0
+              and on (pod, container)
+            max by (pod, container) (kube_pod_container_status_last_terminated_reason{namespace="wazup", reason="OOMKilled"}) == 1
           labels: { severity: warning }
           annotations:
             summary: "{{ $labels.pod }} ran out of memory and was restarted"
         - alert: BackupMissing
-          expr: time() - kube_cronjob_status_last_successful_time{namespace="wazup", cronjob="backup"} > 26 * 3600
+          expr: time() - max(kube_cronjob_status_last_successful_time{namespace="wazup", cronjob="backup"}) > 26 * 3600
           labels: { severity: warning }
           annotations:
             summary: No successful database backup in the last 26 hours

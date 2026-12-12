@@ -14,6 +14,10 @@ spec:
   template:
     metadata:
       labels: *labels
+      annotations:
+        # One copy only: the autoscaler must not move it just to remove an idle node
+        # (it did, a 37 s outage). Spot preemption can still move it.
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
