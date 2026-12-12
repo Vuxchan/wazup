@@ -8,7 +8,7 @@ spec:
   project: default
   destination: { server: https://kubernetes.default.svc, namespace: argocd }
   source:
-    repoURL: https://gitlab.com/none-group5312150/None-project.git
+    repoURL: https://gitlab.com/Vuxchan/wazup.git
     targetRevision: main
     path: deploy/argocd/apps
   syncPolicy:
