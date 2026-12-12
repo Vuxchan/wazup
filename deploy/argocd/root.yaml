@@ -1,0 +1,15 @@
+# Installs every application in apps/, in the order of their sync-wave
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  destination: { server: https://kubernetes.default.svc, namespace: argocd }
+  source:
+    repoURL: https://gitlab.com/none-group5312150/None-project.git
+    targetRevision: main
+    path: deploy/argocd/apps
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

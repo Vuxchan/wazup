@@ -1,0 +1,28 @@
+# Runs before the new pods are created; if it fails the deployment stops and the old
+# version keeps serving. So a migration must keep working with the previous release.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  labels: &labels
+    app.kubernetes.io/name: migrate
+    app.kubernetes.io/part-of: wazup
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      {{- include "wazup.pod" . | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          command: [alembic, -c, src/alembic.ini, upgrade, head]
+          {{- include "wazup.backendContainer" . | nindent 10 }}
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }

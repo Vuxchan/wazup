@@ -1,0 +1,4 @@
+apiVersion: v2
+name: wazup-data
+description: PostgreSQL and RabbitMQ for Wazup. Its own release, so deploying or rolling back the app never touches the database
+version: 0.1.0

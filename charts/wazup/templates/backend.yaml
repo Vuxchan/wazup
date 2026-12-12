@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels: &labels
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: wazup
+spec:
+  # No replicas: the HorizontalPodAutoscaler owns that number
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: &selector
+      app.kubernetes.io/name: backend
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      {{- include "wazup.pod" . | nindent 6 }}
+      # preStop (20 s) + uvicorn's own limit (20 s) + margin
+      terminationGracePeriodSeconds: 50
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: *selector
+          matchLabelKeys: [pod-template-hash]
+      containers:
+        - name: backend
+          {{- include "wazup.backendContainer" . | nindent 10 }}
+          ports:
+            - { name: http, containerPort: 8000 }
+          # /healthz ignores the database: restarting the pods would not bring it back
+          startupProbe:
+            httpGet: &healthz { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: *healthz
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 6 # the database connection itself gives up after 5 s
+            failureThreshold: 2
+          lifecycle:
+            # Keep serving until the gateway has stopped sending new requests here.
+            # Measured on Google's load balancer: with 5 s a few requests got a 503
+            preStop: { sleep: { seconds: 20 } }
+          resources: {{- toYaml .Values.backend.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: wazup
+spec:
+  selector:
+    app.kubernetes.io/name: backend
+  ports:
+    - { name: http, port: 8000, targetPort: http }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: backend }
+  minReplicas: {{ .Values.backend.minReplicas }}
+  maxReplicas: {{ .Values.backend.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ .Values.backend.targetCPUPercent }} }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend

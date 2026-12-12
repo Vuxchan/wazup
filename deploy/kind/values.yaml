@@ -1,0 +1,7 @@
+host: localhost
+gateway:
+  className: envoy
+gatewayPeers:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: envoy-gateway-system

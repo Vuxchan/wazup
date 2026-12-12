@@ -1,0 +1,13 @@
+image:
+  registry: asia-southeast1-docker.pkg.dev/project-c0b1524f-8f1b-4709-955/wazup/
+  tag: "1e935d6"
+
+gateway:
+  className: gke-l7-global-external-managed
+  certificateMap: wazup
+  addressName: wazup
+
+# Google's load balancer and its health checks
+gatewayPeers:
+  - ipBlock: { cidr: 35.191.0.0/16 }
+  - ipBlock: { cidr: 130.211.0.0/22 }

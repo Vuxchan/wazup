@@ -10,6 +10,8 @@ from hashlib import sha256
 from typing import Optional, List, Dict
 import base64
 
+# Compared when the user does not exist, so both cases take as long. Not a credential
+# nosemgrep: detected-bcrypt-hash
 DUMMY_HASH = "$2b$12$YLLg/ZlJqYLAANUOXuT3OuxYGMXtqgAUNohYmD5BzUJKH7gPpo7Fm"
 
 def get_user_by_email(session: Session, email: str) -> Optional[User]:
@@ -426,7 +428,9 @@ def update_file_status(session: Session, id: UUID) -> None:
     session.exec(statement)
 
 def get_pending_file_ids(session: Session) -> List[str]:
-    statement = select(UploadedFile.cloudinary_public_id).where(UploadedFile.status == "pending")
+    # A recent one may belong to a message that is being sent right now
+    an_hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+    statement = select(UploadedFile.cloudinary_public_id).where(UploadedFile.status == "pending", UploadedFile.created_at < an_hour_ago)
     public_ids = session.exec(statement).all()
     return public_ids
 

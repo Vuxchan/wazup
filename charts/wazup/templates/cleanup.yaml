@@ -1,0 +1,28 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cleanup
+  labels: &labels
+    app.kubernetes.io/name: cleanup
+    app.kubernetes.io/part-of: wazup
+spec:
+  schedule: "0 0 * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels: *labels
+        spec:
+          {{- include "wazup.pod" . | nindent 10 }}
+          restartPolicy: Never
+          containers:
+            - name: cleanup
+              command: [python, -m, src.cleanup]
+              {{- include "wazup.backendContainer" . | nindent 14 }}
+              resources:
+                requests: { cpu: 100m, memory: 128Mi }
+                limits: { cpu: 500m, memory: 256Mi }

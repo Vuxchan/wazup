@@ -85,3 +85,9 @@ Thumbs.db
 
 # Local design notes
 docs/devops/DESIGN.md
+
+# Terraform
+.terraform/
+*.tfvars
+*.tfstate*
+*.tfplan

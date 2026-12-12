@@ -1,0 +1,77 @@
+{{- with .Values.backup }}
+{{- if .bucket }}
+# Google grants this account the right to add files to the bucket (infra/terraform/backup.tf)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backup
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+  labels: &labels
+    app.kubernetes.io/name: backup
+    app.kubernetes.io/part-of: wazup
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels: *labels
+        spec:
+          serviceAccountName: backup
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: { type: RuntimeDefault }
+          # Nothing is uploaded when the dump fails
+          initContainers:
+            - name: dump
+              image: {{ $.Values.postgres.image }}
+              command: [pg_dump, --host=postgres, --username=postgres, --dbname=wazup, --format=custom, --file=/tmp/wazup.dump]
+              env:
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: {{ $.Values.secretName }}, key: POSTGRES_PASSWORD } }
+              resources: &resources
+                requests: { cpu: 100m, memory: 128Mi }
+                limits: { cpu: 500m, memory: 512Mi }
+              securityContext: &container
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              volumeMounts: &mounts
+                - { name: tmp, mountPath: /tmp }
+          containers:
+            - name: upload
+              image: {{ .image }}
+              # Not gcloud or gsutil: they also ask for the right to read the bucket
+              command:
+                - sh
+                - -euc
+                - |
+                  token=$(curl -sSf -H 'Metadata-Flavor: Google' \
+                    http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token |
+                    sed -E 's/.*"access_token": ?"([^"]+)".*/\1/')
+                  curl -sS --fail-with-body --retry 3 -X POST -T /tmp/wazup.dump -H "Authorization: Bearer $token" \
+                    "https://storage.googleapis.com/upload/storage/v1/b/$BUCKET/o?uploadType=media&name=wazup-$(date -u +%Y%m%dT%H%M%SZ).dump"
+              env:
+                - { name: BUCKET, value: {{ .bucket }} }
+              resources: *resources
+              securityContext: *container
+              volumeMounts: *mounts
+          volumes:
+            - name: tmp
+              emptyDir: {}
+{{- end }}
+{{- end }}
