@@ -15,6 +15,11 @@ configs:
         hs.message = obj.status.health.message or ""
       end
       return hs
+    # By default one failed run of a CronJob marks its application Degraded, and the sync
+    # waves then stop every later deployment. This happened after a night with the nodes
+    # switched off. A failed backup must raise an alert (Prometheus), not block releases.
+    resource.customizations.health.batch_CronJob: |
+      return { status = "Healthy" }
 
 controller:
   resources:
