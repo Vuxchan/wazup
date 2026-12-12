@@ -1,0 +1,17 @@
+# What Prometheus collects from the app, the alerts and the Grafana dashboard
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-rules
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: default
+  destination: { server: https://kubernetes.default.svc, namespace: monitoring }
+  source:
+    repoURL: https://gitlab.com/Vuxchan/wazup.git
+    targetRevision: main
+    path: deploy/monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

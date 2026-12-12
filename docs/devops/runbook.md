@@ -50,7 +50,17 @@ print(json.dumps(values))
 PY
 ```
 
-Install Argo CD, then give it the root application. It installs everything else from GitLab: External Secrets, the secret, PostgreSQL and RabbitMQ, then the app.
+And the Discord webhook for alerts (Discord: channel settings → Integrations → Webhooks), with Grafana's admin account:
+
+```bash
+python3 - <<'PY' | gcloud secrets versions add monitoring --data-file=-
+import getpass, json, secrets
+print(json.dumps({"discord-webhook-url": getpass.getpass("Discord webhook URL: "),
+                  "admin-user": "admin", "admin-password": secrets.token_urlsafe(24)}))
+PY
+```
+
+Install Argo CD, then give it the root application. It installs everything else from GitLab: External Secrets, the secrets, PostgreSQL and RabbitMQ, the app, then monitoring and logging.
 
 ```bash
 helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.20.9 \
@@ -129,6 +139,30 @@ gcloud auth configure-docker asia-southeast1-docker.pkg.dev
 docker pull --platform linux/amd64 ghcr.io/external-secrets/external-secrets:$VERSION
 docker tag ghcr.io/external-secrets/external-secrets:$VERSION ${REGISTRY}external-secrets:$VERSION
 docker push --platform linux/amd64 ${REGISTRY}external-secrets:$VERSION
+```
+
+## Look at metrics, alerts and logs
+
+Alerts go to Discord. To open the dashboards (both passwords are in the cluster, not in git):
+
+```bash
+# Grafana: http://localhost:3000, dashboard "Wazup: requests and chat"
+kubectl -n monitoring get secret monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
+kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
+
+# Kibana: https://localhost:5601 (self-signed certificate), user elastic, data view "Kubernetes logs"
+kubectl -n logging get secret logs-es-elastic-user -o jsonpath='{.data.elastic}' | base64 -d; echo
+kubectl -n logging port-forward svc/logs-kb-http 5601:5601
+```
+
+To follow one request, search Kibana for `app.request_id : "<id>"`; the id is in the `X-Request-ID` response header. Logs are kept 7 days, also for deleted pods.
+
+To change the Discord webhook or the Grafana password, edit the `monitoring` secret the same way as in "Change a secret", then restart the pod that reads it:
+
+```bash
+kubectl -n monitoring annotate externalsecret monitoring force-sync=$(date +%s) --overwrite
+kubectl -n monitoring rollout restart deploy/monitoring-grafana
+kubectl -n monitoring delete pod alertmanager-monitoring-alertmanager-0
 ```
 
 ## Save money when nobody uses it

@@ -35,3 +35,9 @@ spec:
             matchLabels: { app.kubernetes.io/name: backend }
       ports:
         - port: amqp
+    # Prometheus
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports:
+        - port: metrics

@@ -1,0 +1,22 @@
+# The NetworkPolicies of the two charts let the monitoring namespace in on these ports
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: backend
+spec:
+  namespaceSelector: { matchNames: [wazup] }
+  selector:
+    matchLabels: { app.kubernetes.io/name: backend }
+  endpoints:
+    - { port: http, path: /metrics, interval: 15s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: rabbitmq
+spec:
+  namespaceSelector: { matchNames: [wazup] }
+  selector:
+    matchLabels: { app.kubernetes.io/name: rabbitmq }
+  endpoints:
+    - { port: metrics, path: /metrics, interval: 30s }

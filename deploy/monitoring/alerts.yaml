@@ -1,0 +1,57 @@
+# Sent to Discord by Alertmanager. The chart adds the usual Kubernetes alerts
+# (KubePodCrashLooping, KubeJobFailed, KubePersistentVolumeFillingUp...)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: wazup
+spec:
+  groups:
+    - name: wazup
+      rules:
+        - alert: WazupHighErrorRate
+          expr: |
+            sum(rate(http_requests_total{job="backend", status=~"5.."}[5m]))
+              / sum(rate(http_requests_total{job="backend"}[5m])) > 0.05
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: "{{ $value | humanizePercentage }} of the API requests fail"
+        - alert: WazupHighLatency
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="backend"}[5m]))) > 1
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "95% of the API requests take up to {{ $value | humanizeDuration }}"
+        # absent(): with no pod left there is no "up" series to compare
+        - alert: WazupBackendDown
+          expr: absent(up{job="backend"} == 1)
+          for: 1m
+          labels: { severity: critical }
+          annotations:
+            summary: No backend pod answers; the site cannot be used
+        - alert: RabbitMQDown
+          expr: absent(up{job="rabbitmq"} == 1)
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: Messages no longer reach users connected to another backend pod
+        - alert: PostgresDown
+          expr: kube_statefulset_status_replicas_ready{namespace="wazup", statefulset="postgres"} < 1
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: The database is down
+        - alert: PodOOMKilled
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="wazup"}[10m]) > 0
+              and on (namespace, pod, container)
+            kube_pod_container_status_last_terminated_reason{namespace="wazup", reason="OOMKilled"} == 1
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.pod }} ran out of memory and was restarted"
+        - alert: BackupMissing
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="wazup", cronjob="backup"} > 26 * 3600
+          labels: { severity: warning }
+          annotations:
+            summary: No successful database backup in the last 26 hours

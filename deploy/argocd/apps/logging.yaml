@@ -1,0 +1,18 @@
+# Elasticsearch and Kibana
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: logging
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: default
+  destination: { server: https://kubernetes.default.svc, namespace: logging }
+  source:
+    repoURL: https://gitlab.com/Vuxchan/wazup.git
+    targetRevision: main
+    path: deploy/logging
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

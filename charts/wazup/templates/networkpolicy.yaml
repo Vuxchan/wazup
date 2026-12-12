@@ -12,3 +12,18 @@ spec:
       ports:
         - port: http
 {{- end }}
+---
+# Prometheus reads /metrics
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-metrics
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: backend }
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports:
+        - port: http

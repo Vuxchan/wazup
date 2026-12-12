@@ -1,0 +1,75 @@
+# Reads the log files of every container on each node and sends them to Elasticsearch
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fluent-bit
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: default
+  destination: { server: https://kubernetes.default.svc, namespace: logging }
+  source:
+    repoURL: https://fluent.github.io/helm-charts
+    chart: fluent-bit
+    targetRevision: 0.59.0
+    helm:
+      valuesObject:
+        resources:
+          requests: { cpu: 20m, memory: 48Mi }
+          limits: { memory: 128Mi }
+        tolerations: [{ operator: Exists }]
+        env:
+          - name: ES_PASSWORD
+            valueFrom: { secretKeyRef: { name: logs-es-elastic-user, key: elastic } }
+        extraVolumes:
+          - name: es-ca
+            secret: { secretName: logs-es-http-certs-public }
+        extraVolumeMounts:
+          - { name: es-ca, mountPath: /es-ca, readOnly: true }
+        config:
+          inputs: |
+            [INPUT]
+                Name              tail
+                Path              /var/log/containers/*.log
+                Exclude_Path      /var/log/containers/fluent-bit*
+                multiline.parser  cri
+                Tag               kube.*
+                Mem_Buf_Limit     5MB
+                Skip_Long_Lines   On
+          # The app writes JSON: its fields (request_id, route, status...) become searchable
+          # under "app". Other programs' JSON is left as text, so their fields of the same
+          # name and another type do not make Elasticsearch reject our documents.
+          filters: |
+            [FILTER]
+                Name                kubernetes
+                Match               kube.*_wazup_*
+                Merge_Log           On
+                Merge_Log_Key       app
+                Keep_Log            Off
+                K8S-Logging.Parser  Off
+                # The description of some pods is larger than the default 32 KB; 0 = no limit
+                Buffer_Size         0
+            [FILTER]
+                Name                kubernetes
+                Match_Regex         ^kube\.(?!.*_wazup_).*
+                Merge_Log           Off
+                Buffer_Size         0
+          outputs: |
+            [OUTPUT]
+                Name                es
+                Match               kube.*
+                Host                logs-es-http.logging.svc
+                Port                9200
+                HTTP_User           elastic
+                HTTP_Passwd         ${ES_PASSWORD}
+                tls                 On
+                tls.verify          On
+                tls.ca_file         /es-ca/ca.crt
+                Index               logs-kubernetes-default
+                Write_Operation     create
+                Suppress_Type_Name  On
+                Replace_Dots        On
+                Retry_Limit         10
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

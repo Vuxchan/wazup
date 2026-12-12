@@ -1,0 +1,68 @@
+# After each sync, before Fluent Bit starts (sync waves): logs are kept 7 days, and Kibana gets a data view to search them.
+# Both calls replace what exists, so running them again changes nothing.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: setup
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 10
+  activeDeadlineSeconds: 1500
+  template:
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: setup
+          image: curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          env:
+            - name: PASSWORD
+              valueFrom: { secretKeyRef: { name: logs-es-elastic-user, key: elastic } }
+          command:
+            - sh
+            - -euc
+            - |
+              # Elasticsearch and Kibana may still be starting: wait up to 10 minutes
+              es() { curl -sS --fail-with-body --retry 60 --retry-delay 10 --retry-all-errors --cacert /es/ca.crt -u "elastic:$PASSWORD" -H 'Content-Type: application/json' "$@"; echo; }
+              kb() { curl -sS --fail-with-body --retry 60 --retry-delay 10 --retry-all-errors --cacert /kb/ca.crt -u "elastic:$PASSWORD" -H 'Content-Type: application/json' -H 'kbn-xsrf: setup' "$@"; echo; }
+              es -X PUT https://logs-es-http:9200/_index_template/logs-kubernetes -d '{
+                "index_patterns": ["logs-kubernetes-*"],
+                "data_stream": {},
+                "priority": 500,
+                "template": {
+                  "settings": { "number_of_replicas": 0 },
+                  "mappings": { "properties": { "app": { "properties": {
+                    "request_id": { "type": "keyword" }, "route": { "type": "keyword" },
+                    "status": { "type": "integer" }, "duration_ms": { "type": "float" } } } } },
+                  "lifecycle": { "data_retention": "7d" }
+                }
+              }'
+              kb -X POST https://logs-kb-http:5601/api/data_views/data_view -d '{
+                "override": true,
+                "data_view": { "id": "logs", "name": "Kubernetes logs", "title": "logs-kubernetes-*", "timeFieldName": "@timestamp" }
+              }'
+              # Kibana creates these with one replica, which a single node can never hold: the
+              # cluster then stays yellow and Argo CD waits for it forever.
+              # shortcut: only the indices Kibana 9.6 makes this way; check _cat/shards after upgrading Kibana
+              es -X PUT 'https://logs-es-http:9200/.kibana-threat-*,.threat-intel-*/_settings?expand_wildcards=all' -d '{ "index": { "auto_expand_replicas": "0-1" } }'
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: es, mountPath: /es }
+            - { name: kb, mountPath: /kb }
+      volumes:
+        - name: es
+          secret: { secretName: logs-es-http-certs-public }
+        - name: kb
+          secret: { secretName: logs-kb-http-certs-public }

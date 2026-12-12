@@ -1,0 +1,90 @@
+# Prometheus, Alertmanager, Grafana, node-exporter and kube-state-metrics.
+# After the app in the sync order: a problem here never holds up a release.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: default
+  destination: { server: https://kubernetes.default.svc, namespace: monitoring }
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 96.2.1
+    helm:
+      valuesObject:
+        fullnameOverride: monitoring
+        # GKE runs these itself and does not let anyone scrape them; Dataplane V2 has no kube-proxy
+        kubeControllerManager: { enabled: false }
+        kubeScheduler: { enabled: false }
+        kubeEtcd: { enabled: false }
+        kubeProxy: { enabled: false }
+        coreDns: { enabled: false }
+        defaultRules:
+          rules: { etcd: false, kubeControllerManager: false, kubeSchedulerAlerting: false, kubeSchedulerRecording: false, kubeProxy: false }
+        prometheus:
+          prometheusSpec:
+            # Also the ServiceMonitors and rules that are not part of this chart
+            serviceMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            retention: 7d
+            retentionSize: 8GB
+            resources:
+              requests: { cpu: 100m, memory: 768Mi }
+              limits: { memory: 1536Mi }
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  accessModes: [ReadWriteOnce]
+                  resources: { requests: { storage: 10Gi } }
+        alertmanager:
+          alertmanagerSpec:
+            secrets: [monitoring] # mounted in /etc/alertmanager/secrets/monitoring
+            resources:
+              requests: { cpu: 10m, memory: 64Mi }
+              limits: { memory: 128Mi }
+          config:
+            route:
+              receiver: discord
+              group_by: [alertname, namespace]
+              group_wait: 30s
+              group_interval: 5m
+              repeat_interval: 12h
+              routes:
+                # Always firing, to prove the alerting pipeline works; not for people
+                - matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+                  receiver: "null"
+            receivers:
+              - name: "null"
+              - name: discord
+                discord_configs:
+                  - webhook_url_file: /etc/alertmanager/secrets/monitoring/discord-webhook-url
+                    send_resolved: true
+        grafana:
+          admin:
+            existingSecret: monitoring
+            userKey: admin-user
+            passwordKey: admin-password
+          resources:
+            requests: { cpu: 20m, memory: 192Mi }
+            limits: { memory: 384Mi }
+        prometheusOperator:
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 256Mi }
+        kube-state-metrics:
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { memory: 192Mi }
+        prometheus-node-exporter:
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    # The CRDs are too large for the annotation of a client-side apply
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]

@@ -1,0 +1,26 @@
+# Runs Elasticsearch and Kibana from the resources in deploy/logging
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: eck-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: default
+  destination: { server: https://kubernetes.default.svc, namespace: elastic-system }
+  source:
+    repoURL: https://helm.elastic.co
+    chart: eck-operator
+    targetRevision: 3.6.0
+    helm:
+      valuesObject:
+        # The private control plane may only reach pods on ports 443 and 10250, and the
+        # webhook only validates what we write
+        webhook: { enabled: false }
+        resources:
+          requests: { cpu: 20m, memory: 128Mi }
+          limits: { memory: 384Mi }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]

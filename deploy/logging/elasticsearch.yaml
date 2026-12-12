@@ -1,0 +1,44 @@
+# One node: losing it loses the search, not the app. ECK creates the TLS certificates and
+# the password of the "elastic" user (Secret logs-es-elastic-user).
+apiVersion: elasticsearch.k8s.elastic.co/v1
+kind: Elasticsearch
+metadata:
+  name: logs
+spec:
+  version: 9.6.0
+  nodeSets:
+    - name: default
+      count: 1
+      config:
+        # Otherwise the node needs vm.max_map_count raised on the host
+        node.store.allow_mmap: false
+      podTemplate:
+        spec:
+          containers:
+            - name: elasticsearch
+              # The heap is set to half of the memory limit
+              resources:
+                requests: { cpu: 200m, memory: 2Gi }
+                limits: { memory: 2Gi }
+      volumeClaimTemplates:
+        - metadata:
+            name: elasticsearch-data
+          spec:
+            accessModes: [ReadWriteOnce]
+            resources: { requests: { storage: 10Gi } }
+---
+apiVersion: kibana.k8s.elastic.co/v1
+kind: Kibana
+metadata:
+  name: logs
+spec:
+  version: 9.6.0
+  count: 1
+  elasticsearchRef: { name: logs }
+  podTemplate:
+    spec:
+      containers:
+        - name: kibana
+          resources:
+            requests: { cpu: 100m, memory: 1Gi }
+            limits: { memory: 1Gi }
