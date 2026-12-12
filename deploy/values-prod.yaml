@@ -1,6 +1,6 @@
 image:
   registry: asia-southeast1-docker.pkg.dev/project-c0b1524f-8f1b-4709-955/wazup/
-  tag: "1e935d6"
+  tag: "b7cf8ab2"
 
 gateway:
   className: gke-l7-global-external-managed
