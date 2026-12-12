@@ -1,0 +1,133 @@
+# Merge request: test, scan, build. Main branch: also push the images and set the new
+# version in deploy/values-prod.yaml, which Argo CD then installs. The pipeline itself
+# has no access to the cluster.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  # A newer commit must not cancel a release: if it only changes documentation, it makes none itself
+  auto_cancel:
+    on_new_commit: none
+
+stages: [test, build, deploy]
+
+variables:
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+
+backend-test:
+  stage: test
+  image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+  services:
+    - name: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+      alias: postgres
+    - name: rabbitmq:4-management-alpine@sha256:e9c134e8b52728c318298028ece105cee663df795de370155869843fcdd04a1a
+      alias: rabbitmq
+  variables:
+    POSTGRES_PASSWORD: test
+    POSTGRES_DB: wazup_test
+    TEST_POSTGRES_SERVER: postgres
+    TEST_POSTGRES_PORT: "5432"
+    TEST_RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+  script:
+    - cd backend
+    - pip install -q --no-cache-dir --root-user-action=ignore -r requirements-dev.txt
+    - python -m pytest
+
+# Secrets in any commit, not only in the latest one
+secrets:
+  stage: test
+  image:
+    name: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - gitleaks git --redact --verbose --no-banner .
+
+# Unsafe patterns in our own code
+sast:
+  stage: test
+  image: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+  script:
+    - semgrep scan --error --metrics=off --config p/python --config p/typescript --config p/react --config p/secrets .
+
+# Known vulnerabilities in the libraries; insecure settings in Docker, Kubernetes and Terraform files
+dependencies:
+  stage: test
+  image:
+    name: $TRIVY_IMAGE
+    entrypoint: [""]
+  script:
+    - trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress .
+
+# Argo CD installs whatever is on the main branch, so a broken chart must not get there
+charts:
+  stage: test
+  image:
+    name: alpine/helm:4.3.3@sha256:7a67b35df96f2ebc295072d4748a82853224c8ea70eed5aaddc107482d0589ba
+    entrypoint: [""]
+  script:
+    - helm lint --strict charts/wazup --values deploy/values-prod.yaml
+    - helm lint --strict charts/wazup-data --set backup.bucket=test
+
+# An image is only pushed after its scan. Google trusts the short-lived token of this job
+# (infra/terraform/ci.tf), so no key is stored in GitLab.
+build:
+  stage: build
+  parallel:
+    matrix:
+      - APP: [backend, frontend]
+  image: docker:29.10.2-cli@sha256:04cbc2724f4e80bad1647a05ba727c85e1dc6f48a75022438d5865a593109798
+  services:
+    - name: docker:29.10.2-dind@sha256:ea4198646b458d9ba65d6d44df09d10552b16f0daf72d19444efbaa0f1c5728e
+      alias: docker
+  variables:
+    DOCKER_TLS_CERTDIR: /certs
+    REGISTRY: asia-southeast1-docker.pkg.dev
+    IMAGE: $REGISTRY/project-c0b1524f-8f1b-4709-955/wazup/wazup-$APP:$CI_COMMIT_SHORT_SHA
+    GOOGLE_PROVIDER: //iam.googleapis.com/projects/219874706886/locations/global/workloadIdentityPools/gitlab/providers/gitlab
+  id_tokens:
+    GOOGLE_ID_TOKEN:
+      aud: https:$GOOGLE_PROVIDER
+  rules:
+    - changes: [backend/**/*, frontend/**/*, .gitlab-ci.yml]
+  script:
+    - docker build --tag "$IMAGE" "$APP"
+    - docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE"
+      image --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$IMAGE"
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        apk add --quiet --no-cache curl jq
+        curl --silent --show-error --fail-with-body https://sts.googleapis.com/v1/token \
+          --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+          --data-urlencode subject_token_type=urn:ietf:params:oauth:token-type:id_token \
+          --data-urlencode requested_token_type=urn:ietf:params:oauth:token-type:access_token \
+          --data-urlencode scope=https://www.googleapis.com/auth/cloud-platform \
+          --data-urlencode "audience=$GOOGLE_PROVIDER" \
+          --data-urlencode "subject_token=$GOOGLE_ID_TOKEN" --output /tmp/token || { cat /tmp/token; exit 1; }
+        jq --raw-output .access_token /tmp/token | docker login --username oauth2accesstoken --password-stdin "https://$REGISTRY"
+        # Tags cannot be overwritten: when this commit is built again, the first image stays
+        docker manifest inspect "$IMAGE" >/dev/null 2>&1 || docker push "$IMAGE"
+      fi
+
+# A push with the job token does not start another pipeline
+deploy:
+  stage: deploy
+  image:
+    name: alpine/git:2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec
+    entrypoint: [""]
+  environment:
+    name: production
+    url: https://wazup.online
+  resource_group: production
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [backend/**/*, frontend/**/*, .gitlab-ci.yml]
+  script:
+    - git fetch --quiet origin "$CI_DEFAULT_BRANCH"
+    - git checkout --quiet --detach FETCH_HEAD
+    - |
+      sed -i "s/^  tag:.*/  tag: \"$CI_COMMIT_SHORT_SHA\"/" deploy/values-prod.yaml
+    - git -c user.name="GitLab CI" -c user.email=ci@wazup.online commit --all --message "deploy $CI_COMMIT_SHORT_SHA [skip ci]"
+    - git push "https://gitlab-ci-token:$CI_JOB_TOKEN@$CI_SERVER_HOST/$CI_PROJECT_PATH.git" "HEAD:$CI_DEFAULT_BRANCH"

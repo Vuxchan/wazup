@@ -1,3 +1,5 @@
+# The API server has no IP endpoint, so there are no networks to authorize
+#trivy:ignore:GCP-0061
 resource "google_container_cluster" "wazup" {
   name     = "wazup"
   location = var.zone # zonal: the free tier covers the management fee of one such cluster

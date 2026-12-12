@@ -50,7 +50,7 @@ print(json.dumps(values))
 PY
 ```
 
-Install Argo CD, then give it the root application. It installs everything else from GitHub: External Secrets, the secret, PostgreSQL and RabbitMQ, then the app.
+Install Argo CD, then give it the root application. It installs everything else from GitLab: External Secrets, the secret, PostgreSQL and RabbitMQ, then the app.
 
 ```bash
 helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.20.9 \
@@ -63,12 +63,21 @@ A new load balancer needs about five minutes. Until then the site answers 404 no
 
 To start from an existing database, stop the first installation before `wazup` is created (leave `deploy/argocd/apps/wazup.yaml` out of the branch), restore the dump as described below, then add the file.
 
+## Set up GitLab
+
+Once. GitLab holds the main repository: its pipeline (`.gitlab-ci.yml`) builds the images and Argo CD reads its `main` branch. No Google key is stored there: Google accepts the jobs of this one project, on `main` only (`infra/terraform/ci.tf`).
+
+1. *Settings > CI/CD > Job token permissions*: turn on **Allow Git push requests to the repository**. The last job needs it to commit the new version.
+2. *Settings > Repository > Mirroring repositories*: push to `https://github.com/Vuxchan/wazup.git`, with a GitHub token that may only write the contents of that repository.
+
 ## Deploy and roll back
 
-Argo CD reads the branch every two minutes and applies what it finds. Changes made by hand in the cluster are reverted.
+- Deploy: push to `main`. When `backend/` or `frontend/` changed, the pipeline tests, scans and builds both images, pushes them, and commits their tag to `deploy/values-prod.yaml`. Argo CD looks at the branch every two minutes and installs it.
+- Changes in `charts/` or `deploy/` are installed directly, without a pipeline in between. Use a merge request, so that they are checked first.
+- Roll back: `git revert` the `deploy ...` commit and push. Database migrations are not undone, so each one must also work with the previous release.
+- Changes made by hand in the cluster are reverted.
 
-- Deploy: push both images with a new tag, then change `image.tag` in `deploy/values-prod.yaml` and push the commit.
-- Roll back: `git revert` that commit and push. Database migrations are not undone, so each one must also work with the previous release.
+When a scan fails because a new vulnerability was published, update the library or base image. If there is a reason to accept it, list it in a `.trivyignore.yaml` with that reason and an expiry date.
 
 The web interface of Argo CD, at https://localhost:8443 (user `admin`):
 

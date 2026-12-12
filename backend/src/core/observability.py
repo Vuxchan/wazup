@@ -84,7 +84,9 @@ class ObservabilityMiddleware:
             duration = time.perf_counter() - start
             method = scope["method"] if scope["method"] in KNOWN_METHODS else "OTHER"
             # The template ("/users/{id}"), never the real path: one time series per UUID would kill Prometheus
-            route = getattr(scope.get("route"), "path", "unmatched")
+            # FastAPI keeps the template with the routers' prefixes in its own part of the scope
+            matched = scope.get("fastapi", {}).get("effective_route_context") or scope.get("route")
+            route = getattr(matched, "path", "unmatched")
             HTTP_REQUESTS.labels(method, route, status).inc()
             HTTP_DURATION.labels(method, route).observe(duration)
             access_logger.info("request", extra={"fields": {

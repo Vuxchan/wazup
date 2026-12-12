@@ -10,6 +10,8 @@ from hashlib import sha256
 from typing import Optional, List, Dict
 import base64
 
+# Compared when the user does not exist, so both cases take as long. Not a credential
+# nosemgrep: detected-bcrypt-hash
 DUMMY_HASH = "$2b$12$YLLg/ZlJqYLAANUOXuT3OuxYGMXtqgAUNohYmD5BzUJKH7gPpo7Fm"
 
 def get_user_by_email(session: Session, email: str) -> Optional[User]:

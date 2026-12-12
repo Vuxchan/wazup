@@ -16,6 +16,15 @@ RUN npm run build
 ## run stage ##
 FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 
+# Security fixes released since the base image was built. The image pins nginx and modules
+# we do not use: without them nginx can be updated too, from its own repository
+USER root
+RUN apk del --no-cache $(apk info | grep '^nginx-module-') \
+    && apk add --no-cache --upgrade "nginx>=1.30.9" \
+        -X "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
+    && apk upgrade --no-cache
+USER 101
+
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 

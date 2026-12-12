@@ -9,8 +9,8 @@ spec:
   project: default
   destination: { server: https://kubernetes.default.svc, namespace: wazup }
   source:
-    repoURL: https://github.com/Vuxchan/wazup.git
-    targetRevision: devops/k8s-gitops
+    repoURL: https://gitlab.com/none-group5312150/None-project.git
+    targetRevision: main
     path: charts/wazup-data
     helm:
       valuesObject:

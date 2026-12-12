@@ -22,6 +22,12 @@ variable "domain" {
   default = "wazup.online"
 }
 
+variable "gitlab_project_id" {
+  description = "Number of the GitLab project whose main branch may push images"
+  type        = string
+  default     = "90181101"
+}
+
 variable "spot" {
   description = "Spot nodes cost less than half, but Google may take them back at any time"
   type        = bool
